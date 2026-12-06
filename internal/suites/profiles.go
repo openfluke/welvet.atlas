@@ -79,7 +79,7 @@ type ProfileConfig struct {
 // GetProfile returns a named Atlas execution profile: quick, standard, full, or 250k.
 func GetProfile(name string) (ProfileConfig, error) {
 	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "", "quick":
+	case "quick":
 		return ProfileConfig{
 			Name:   "quick",
 			Layers: []string{"dense", "rmsnorm", "layernorm", "swiglu", "softmax", "mha", "cnn1", "rnn", "residual", "parallel"},
@@ -138,7 +138,7 @@ func GetProfile(name string) (ProfileConfig, error) {
 			LPDSamplesPerWin: 16,
 		}, nil
 
-	case "full":
+	case "", "full":
 		return ProfileConfig{
 			Name:             "full",
 			Layers:           procgen.AllLayerNames,

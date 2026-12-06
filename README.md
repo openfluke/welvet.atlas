@@ -49,10 +49,10 @@ All test layers, benchmark models (`tiny`, `small`, `medium`, `large`), and mid-
 
 | Profile | Intended use |
 |---|---|
-| `quick` | Fast smoke across core layers, key dtypes/quants, core train modes, `tiny`/`small` models (seconds). |
-| `standard` | Paper-ready matrix across all 23 layers, 16 dtypes, 8 quant formats, 14 train modes, `tiny`/`small`/`medium` models. |
-| `full` | Exhaustive single-seed cross-product: 23 layers × 34 dtypes × 29 train modes + 21 quants + all 4 model sizes. |
+| **`full`** *(default)* | Exhaustive single-seed cross-product: 23 layers × 34 dtypes × 29 train modes + 21 quants + all 4 model sizes (`tiny`/`small`/`medium`/`large`). |
 | `250k` | Massive multi-seed (~250K permutation) sweep matching the full `w2a` Go sweep across all native backends. Supports `--shard i/N` for parallel or multi-session execution. |
+| `standard` | Medium paper matrix across all 23 layers, 16 dtypes, 8 quant formats, 14 train modes, `tiny`/`small`/`medium` models. |
+| `quick` | Fast smoke across core layers, key dtypes/quants, core train modes, `tiny`/`small` models (seconds). |
 
 ## Useful Flags
 

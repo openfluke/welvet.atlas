@@ -120,7 +120,7 @@ func cmdProbe(args []string) error {
 
 func cmdStatus(args []string) error {
 	fs := flag.NewFlagSet("status", flag.ExitOnError)
-	profileName := fs.String("profile", "quick", "profile to measure completion against (quick|standard|full|250k)")
+	profileName := fs.String("profile", "full", "profile to measure completion against (full|quick|standard|250k)")
 	devOverride := fs.String("device", "", "override auto-detected device ID")
 	resultsDir := fs.String("results", "results", "results directory")
 	if err := fs.Parse(args); err != nil {
@@ -164,7 +164,7 @@ func cmdStatus(args []string) error {
 
 func cmdFill(args []string) error {
 	fs := flag.NewFlagSet("fill", flag.ExitOnError)
-	profileName := fs.String("profile", "quick", "sweep profile: quick | standard | full | 250k")
+	profileName := fs.String("profile", "full", "sweep profile: full (default) | quick | standard | 250k")
 	suiteFilter := fs.String("suite", "all", "suites to run: all | conformance | bench | lpd (comma-separated)")
 	backendFilter := fs.String("backend", "all", "backends to run: all | comma-separated IDs (e.g. cpu_tiled,simd,cuda,opencl)")
 	devOverride := fs.String("device", "", "override auto-detected device ID")
