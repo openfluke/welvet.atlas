@@ -1,0 +1,4 @@
+github.com/openfluke/webgpu v1.0.6 h1:IdnfRaFzfslOucV7tWVbB9bRgE6Q93Jd0NnsNmeSIo8=
+github.com/openfluke/webgpu v1.0.6/go.mod h1:072J6eEkBj9KgFzMY1RMgscUnu3EfTZsQABObSMZy1c=
+github.com/openfluke/welvet v1.8.0 h1:ciaCsdyDqpYJE5OhDEyZq1b7VZeH3JNqETBO+3p3Tvs=
+github.com/openfluke/welvet v1.8.0/go.mod h1:D22FZ8phXuOi+nquSvFmgrRaYXG/8LbuTcJ3rY6OlxI=

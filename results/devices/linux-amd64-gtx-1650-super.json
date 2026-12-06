@@ -1,0 +1,88 @@
+{
+  "device_id": "linux-amd64-gtx-1650-super",
+  "hostname": "fedora",
+  "os": "linux",
+  "arch": "amd64",
+  "go_version": "go1.27.0",
+  "welvet_version": "v1.8.0",
+  "cpu_model": "Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz",
+  "cpu_cores": 12,
+  "ram_gib": 31.115257263183594,
+  "gpus": [
+    "NVIDIA GeForce GTX 1650 SUPER"
+  ],
+  "backends": [
+    {
+      "id": "cpu_tiled",
+      "backend": 0,
+      "available": true
+    },
+    {
+      "id": "simd",
+      "backend": 1,
+      "available": true
+    },
+    {
+      "id": "webgpu",
+      "backend": 2,
+      "available": true,
+      "note": "requires WebGPU device at run time"
+    },
+    {
+      "id": "native_cpu",
+      "backend": 3,
+      "available": true,
+      "note": "welvet.cpp via nativecpp (linked libwelvet)"
+    },
+    {
+      "id": "cuda",
+      "backend": 6,
+      "available": true,
+      "routing": "enable",
+      "note": "linux/windows amd64 + libwelvet_cuda"
+    },
+    {
+      "id": "metal",
+      "backend": 5,
+      "available": false,
+      "routing": "enable",
+      "note": "darwin arm64 + libwelvet_metal — wrong GOOS/GOARCH"
+    },
+    {
+      "id": "rocm",
+      "backend": 7,
+      "available": true,
+      "routing": "enable",
+      "note": "linux amd64 + libwelvet_rocm + ROCm"
+    },
+    {
+      "id": "vulkan",
+      "backend": 8,
+      "available": true,
+      "routing": "enable",
+      "note": "linux amd64 + libwelvet_vulkan"
+    },
+    {
+      "id": "opencl",
+      "backend": 10,
+      "available": true,
+      "routing": "enable",
+      "note": "Linux amd64 or Android 386/amd64/arm64; GPU checked on first mount"
+    },
+    {
+      "id": "qnn",
+      "backend": 4,
+      "available": false,
+      "routing": "sync",
+      "note": "needs SyncToQNN before forward (windows/android arm64)"
+    },
+    {
+      "id": "mlx",
+      "backend": 9,
+      "available": false,
+      "routing": "sync",
+      "note": "needs SyncToMLX before forward (darwin arm64)"
+    }
+  ],
+  "updated_at": "2026-12-06T10:22:28Z"
+}
