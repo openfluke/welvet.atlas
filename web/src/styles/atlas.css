@@ -1,0 +1,147 @@
+:root {
+  --ion-background-color: #0b1120;
+  --ion-text-color: #e2e8f0;
+  --ion-card-background: #111827;
+  --ion-toolbar-background: #0f172a;
+  --ion-color-primary: #38bdf8;
+  --ion-color-secondary: #a78bfa;
+  --ion-color-tertiary: #34d399;
+}
+
+.atlas-shell {
+  max-width: 1360px;
+  margin: 0 auto;
+}
+
+.atlas-sub {
+  font-size: 0.78em;
+  font-weight: 400;
+  opacity: 0.7;
+  margin-left: 8px;
+}
+
+.atlas-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 50vh;
+  gap: 12px;
+}
+
+.atlas-kpi-card {
+  margin: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.atlas-controls {
+  margin: 12px 0 16px;
+}
+
+.atlas-filters {
+  margin-top: 8px;
+  background: #111827;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.atlas-chart-box {
+  width: 100%;
+  min-height: 300px;
+}
+
+.atlas-table-wrap {
+  overflow-x: auto;
+}
+
+.atlas-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.atlas-table th,
+.atlas-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.atlas-table th {
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.atlas-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.atlas-table td.ok {
+  color: #4ade80;
+}
+
+.atlas-table td.bad {
+  color: #f87171;
+}
+
+.atlas-empty {
+  opacity: 0.75;
+  padding: 16px 0;
+}
+
+.print-only {
+  display: none;
+}
+
+.print-show {
+  display: none;
+}
+
+/* Academic Paper Print / PDF Mode */
+@media print {
+  @page {
+    size: landscape;
+    margin: 12mm;
+  }
+
+  :root,
+  body,
+  ion-content,
+  ion-card {
+    --ion-background-color: #ffffff !important;
+    --ion-text-color: #0f172a !important;
+    --ion-card-background: #ffffff !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+    margin-bottom: 14px;
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 8px;
+  }
+
+  .print-show {
+    display: block !important;
+  }
+
+  ion-card {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    break-inside: avoid;
+    margin-bottom: 14px !important;
+  }
+
+  .atlas-table th,
+  .atlas-table td {
+    border-bottom: 1px solid #cbd5e1 !important;
+    color: #0f172a !important;
+  }
+}

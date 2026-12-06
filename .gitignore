@@ -9,6 +9,10 @@
 go.work
 go.work.sum
 
+# Web / Ionic build artifacts
+web/node_modules/
+web/dist/
+
 # Editor / OS
 .DS_Store
 .vscode/

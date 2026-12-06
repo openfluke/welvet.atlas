@@ -1,6 +1,6 @@
 # Welvet Atlas — Hardware Index
 
-_Generated: 2026-12-06T10:22:28Z_
+_Generated: 2026-12-06T10:30:50Z_
 
 | Device ID | OS/Arch | CPU | Cores | RAM (GiB) | GPUs | Available Backends | Welvet |
 |---|---|---|---:|---:|---|---|---|

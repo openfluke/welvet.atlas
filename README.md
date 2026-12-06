@@ -81,3 +81,19 @@ go run . report
 - `reports/BENCHMARK_REPORT.md` — Cross-backend inference & training throughput tables
 - `reports/LPD_REPORT.md` — Lucy / LPD live-fit & memory density leaderboard
 - `reports/paper_data.csv` — Flat tidy CSV ready for LaTeX / matplotlib / R figures
+- `reports/atlas.json` — Pre-aggregated JSON snapshot auto-synced to `web/public/atlas.json`
+
+## Interactive Web Explorer & Paper PDF Export (`web/`)
+
+An optional **Ionic React OOP** web app lives in `web/` (completely decoupled from the Go CLI so `go run .` stays zero-dependency):
+
+```bash
+cd web
+npm install
+npm run dev      # interactive charts, filters, hardware index & Export PDF button
+npm run build    # static production bundle in web/dist/ (GitHub Pages ready)
+```
+
+- **Interactive charts:** Conformance stacked bars, Cross-backend throughput bars, and Lucy / LPD radar charts.
+- **One-click Export PDF:** Uses a dedicated landscape `@media print` academic stylesheet that prints all sections (Hardware Index, Coverage Matrix, Conformance, Benchmarks, and LPD) in clean ink-friendly formatting.
+- **CSV Download:** Export filtered benchmark data straight from the header for paper plots.

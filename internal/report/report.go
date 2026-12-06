@@ -2,6 +2,7 @@ package report
 
 import (
 	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openfluke/welvet/lucy"
 	"github.com/openfluke/welvet.atlas/internal/device"
 	"github.com/openfluke/welvet.atlas/internal/ledger"
 	"github.com/openfluke/welvet.atlas/internal/suites"
@@ -45,6 +47,9 @@ func Generate(store *ledger.Store, outDir string) error {
 		return err
 	}
 	if err := writePaperCSV(filepath.Join(outDir, "paper_data.csv"), records); err != nil {
+		return err
+	}
+	if err := writeAtlasJSON(filepath.Join(outDir, "atlas.json"), devices, records); err != nil {
 		return err
 	}
 	return nil
@@ -317,4 +322,212 @@ func writePaperCSV(path string, records []ledger.Record) error {
 	}
 	w.Flush()
 	return w.Error()
+}
+
+// AtlasSnapshot is the pre-aggregated JSON payload consumed by the Ionic React Atlas web app.
+type AtlasSnapshot struct {
+	GeneratedAt  string             `json:"generated_at"`
+	TotalRecords int                `json:"total_records"`
+	Devices      []device.Profile   `json:"devices"`
+	Coverage     []CoverageRow      `json:"coverage"`
+	Conformance  []ConformanceRow   `json:"conformance"`
+	Benchmarks   []BenchmarkRow     `json:"benchmarks"`
+	LPD          LPDSummary         `json:"lpd"`
+}
+
+type CoverageRow struct {
+	WelvetVersion string `json:"welvet_version"`
+	DeviceID      string `json:"device_id"`
+	Backend       string `json:"backend"`
+	Suite         string `json:"suite"`
+	Pass          int    `json:"pass"`
+	Fail          int    `json:"fail"`
+	Unsupported   int    `json:"unsupported"`
+	Error         int    `json:"error"`
+	Total         int    `json:"total"`
+}
+
+type ConformanceRow struct {
+	DeviceID     string  `json:"device_id"`
+	Backend      string  `json:"backend"`
+	Pass         int     `json:"pass"`
+	Fail         int     `json:"fail"`
+	Unsupported  int     `json:"unsupported"`
+	Error        int     `json:"error"`
+	WorstAbsDiff float64 `json:"worst_abs_diff"`
+	MinCosineSim float64 `json:"min_cosine_sim"`
+}
+
+type BenchmarkRow struct {
+	DeviceID         string  `json:"device_id"`
+	Backend          string  `json:"backend"`
+	ModelSize        string  `json:"model_size"`
+	DType            string  `json:"dtype"`
+	QuantFormat      string  `json:"quant_format"`
+	TrainMode        string  `json:"train_mode"`
+	FwdP50Ms         float64 `json:"fwd_p50_ms"`
+	FwdSamplesPerSec float64 `json:"fwd_samples_per_sec"`
+	TrainP50Ms       float64 `json:"train_p50_ms"`
+	TrainStepsPerSec float64 `json:"train_steps_per_sec"`
+	EstRAMKiB        float64 `json:"est_ram_kib"`
+	WeightSHA256     string  `json:"weight_sha256"`
+}
+
+type LPDSummary struct {
+	Total     int           `json:"total"`
+	GoldCount int           `json:"gold_count"`
+	TrapCount int           `json:"trap_count"`
+	Rows      []lucy.LPDRow `json:"rows"`
+}
+
+func writeAtlasJSON(path string, devices []device.Profile, records []ledger.Record) error {
+	// Coverage
+	type covKey struct{ ver, dev, bk, suite string }
+	covMap := map[covKey]*CoverageRow{}
+	for _, r := range records {
+		k := covKey{r.WelvetVersion, r.DeviceID, r.Backend, r.Suite}
+		c, ok := covMap[k]
+		if !ok {
+			c = &CoverageRow{WelvetVersion: r.WelvetVersion, DeviceID: r.DeviceID, Backend: r.Backend, Suite: r.Suite}
+			covMap[k] = c
+		}
+		switch r.Status {
+		case ledger.StatusPass:
+			c.Pass++
+		case ledger.StatusFail:
+			c.Fail++
+		case ledger.StatusUnsupported:
+			c.Unsupported++
+		default:
+			c.Error++
+		}
+		c.Total++
+	}
+	covRows := make([]CoverageRow, 0, len(covMap))
+	for _, c := range covMap {
+		covRows = append(covRows, *c)
+	}
+	sort.Slice(covRows, func(i, j int) bool {
+		if covRows[i].DeviceID != covRows[j].DeviceID {
+			return covRows[i].DeviceID < covRows[j].DeviceID
+		}
+		if covRows[i].Backend != covRows[j].Backend {
+			return covRows[i].Backend < covRows[j].Backend
+		}
+		return covRows[i].Suite < covRows[j].Suite
+	})
+
+	// Conformance
+	type confKey struct{ dev, bk string }
+	confMap := map[confKey]*ConformanceRow{}
+	for _, r := range records {
+		if r.Suite != "conformance" {
+			continue
+		}
+		k := confKey{r.DeviceID, r.Backend}
+		c, ok := confMap[k]
+		if !ok {
+			c = &ConformanceRow{DeviceID: r.DeviceID, Backend: r.Backend, MinCosineSim: 1.0}
+			confMap[k] = c
+		}
+		switch r.Status {
+		case ledger.StatusPass:
+			c.Pass++
+			if r.MaxAbsDiff > c.WorstAbsDiff {
+				c.WorstAbsDiff = r.MaxAbsDiff
+			}
+			if r.CosineSim < c.MinCosineSim {
+				c.MinCosineSim = r.CosineSim
+			}
+		case ledger.StatusFail:
+			c.Fail++
+		case ledger.StatusUnsupported:
+			c.Unsupported++
+		default:
+			c.Error++
+		}
+	}
+	confRows := make([]ConformanceRow, 0, len(confMap))
+	for _, c := range confMap {
+		confRows = append(confRows, *c)
+	}
+	sort.Slice(confRows, func(i, j int) bool {
+		if confRows[i].DeviceID != confRows[j].DeviceID {
+			return confRows[i].DeviceID < confRows[j].DeviceID
+		}
+		return confRows[i].Backend < confRows[j].Backend
+	})
+
+	// Benchmarks (cap at top 1000 for snappy browser loading; full dataset is in paper_data.csv)
+	var benchRows []BenchmarkRow
+	for _, r := range records {
+		if r.Suite == "bench" && r.Status == ledger.StatusPass {
+			benchRows = append(benchRows, BenchmarkRow{
+				DeviceID:         r.DeviceID,
+				Backend:          r.Backend,
+				ModelSize:        r.ModelSize,
+				DType:            r.DType,
+				QuantFormat:      r.QuantFormat,
+				TrainMode:        r.TrainMode,
+				FwdP50Ms:         r.FwdP50Ms,
+				FwdSamplesPerSec: r.FwdSamplesPerSec,
+				TrainP50Ms:       r.TrainP50Ms,
+				TrainStepsPerSec: r.TrainStepsPerSec,
+				EstRAMKiB:        r.EstRAMKiB,
+				WeightSHA256:     r.WeightSHA256,
+			})
+		}
+	}
+	sort.Slice(benchRows, func(i, j int) bool {
+		return benchRows[i].FwdSamplesPerSec > benchRows[j].FwdSamplesPerSec
+	})
+	if len(benchRows) > 1000 {
+		benchRows = benchRows[:1000]
+	}
+
+	// LPD
+	board := suites.ComputeLPDBoard(records)
+	lpdRows := board.Top
+	if len(lpdRows) > 250 {
+		lpdRows = lpdRows[:250]
+	}
+	if devices == nil {
+		devices = []device.Profile{}
+	}
+	if lpdRows == nil {
+		lpdRows = []lucy.LPDRow{}
+	}
+	if benchRows == nil {
+		benchRows = []BenchmarkRow{}
+	}
+
+	snap := AtlasSnapshot{
+		GeneratedAt:  time.Now().UTC().Format(time.RFC3339),
+		TotalRecords: len(records),
+		Devices:      devices,
+		Coverage:     covRows,
+		Conformance:  confRows,
+		Benchmarks:   benchRows,
+		LPD: LPDSummary{
+			Total:     board.N,
+			GoldCount: len(board.Gold),
+			TrapCount: len(board.Trap),
+			Rows:      lpdRows,
+		},
+	}
+
+	b, err := json.MarshalIndent(snap, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
+		return err
+	}
+	// If web/ exists beside reports/, also sync into web/public/atlas.json for Vite/Ionic.
+	webPublic := filepath.Join(filepath.Dir(filepath.Dir(path)), "web", "public")
+	if _, err := os.Stat(filepath.Dir(webPublic)); err == nil {
+		_ = os.MkdirAll(webPublic, 0o755)
+		_ = os.WriteFile(filepath.Join(webPublic, "atlas.json"), append(b, '\n'), 0o644)
+	}
+	return nil
 }
