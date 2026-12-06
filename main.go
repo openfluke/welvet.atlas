@@ -131,7 +131,7 @@ func cmdStatus(args []string) error {
 		return err
 	}
 	dev := device.Detect(*devOverride)
-	store := ledger.Open(*resultsDir)
+	store := ledger.Open(*resultsDir, suites.DefaultSkeleton())
 
 	fmt.Printf("Atlas Status (profile=%s, welvet=%s, host=%s)\n\n", prof.Name, dev.WelvetVersion, dev.DeviceID)
 	avail := dev.AvailableBackendIDs()
@@ -187,7 +187,10 @@ func cmdFill(args []string) error {
 	}
 
 	dev := device.Detect(*devOverride)
-	store := ledger.Open(*resultsDir)
+	store := ledger.Open(*resultsDir, suites.DefaultSkeleton())
+	if err := store.SaveSkeleton(); err != nil {
+		return fmt.Errorf("save skeleton: %w", err)
+	}
 	if err := store.SaveDeviceProfile(dev); err != nil {
 		return fmt.Errorf("save device profile: %w", err)
 	}
@@ -370,7 +373,7 @@ func cmdReport(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	store := ledger.Open(*resultsDir)
+	store := ledger.Open(*resultsDir, suites.DefaultSkeleton())
 	if err := report.Generate(store, *reportsDir); err != nil {
 		return err
 	}

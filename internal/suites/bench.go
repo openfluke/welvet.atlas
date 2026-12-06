@@ -91,7 +91,6 @@ func RunBenchCell(version, deviceID string, prof ProfileConfig, cell BenchCell) 
 		QuantFormat:   cell.Format.String(),
 		TrainMode:     TrainModeName(cell.TrainMode),
 		Seed:          cell.Seed,
-		Timestamp:     time.Now().UTC().Format(time.RFC3339),
 	}
 
 	var mBefore, mAfter runtime.MemStats
@@ -103,7 +102,6 @@ func RunBenchCell(version, deviceID string, prof ProfileConfig, cell BenchCell) 
 		rec.Note = "build: " + err.Error()
 		return rec
 	}
-	rec.WeightSHA256 = model.WeightSHA256
 	rec.ParamCount = model.ParamCount
 	rec.EstRAMKiB = model.EstRAMKiB
 

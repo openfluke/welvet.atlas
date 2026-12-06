@@ -44,7 +44,6 @@ export class PdfExporter {
       'train_p50_ms',
       'train_steps_per_sec',
       'est_ram_kib',
-      'weight_sha256',
     ];
     const lines = [header.join(',')];
     for (const r of snapshot.benchmarks) {
@@ -61,7 +60,6 @@ export class PdfExporter {
           r.train_p50_ms,
           r.train_steps_per_sec,
           r.est_ram_kib,
-          r.weight_sha256,
         ].join(',')
       );
     }

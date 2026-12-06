@@ -83,8 +83,9 @@ func PlanConformance(prof ProfileConfig, backendID string) []ConformanceCell {
 // RunConformanceCell executes one conformance cell:
 // builds identical procedurally generated Go reference and target-backend fixtures,
 // runs forward + one training step, and compares outputs & loss.
-func RunConformanceCell(version, deviceID string, cell ConformanceCell) ledger.Record {
-	rec := ledger.Record{
+func RunConformanceCell(version, deviceID string, cell ConformanceCell) (rec ledger.Record) {
+	tStart := time.Now()
+	rec = ledger.Record{
 		CellKey:       cell.Key(),
 		WelvetVersion: version,
 		DeviceID:      deviceID,
@@ -95,8 +96,10 @@ func RunConformanceCell(version, deviceID string, cell ConformanceCell) ledger.R
 		QuantFormat:   cell.Format.String(),
 		TrainMode:     TrainModeName(cell.TrainMode),
 		Seed:          cell.Seed,
-		Timestamp:     time.Now().UTC().Format(time.RFC3339),
 	}
+	defer func() {
+		rec.DurationMs = float64(time.Since(tStart).Nanoseconds()) / 1e6
+	}()
 
 	if IsMeshMode(cell.TrainMode) {
 		return runMeshConformance(rec, cell)
@@ -109,7 +112,6 @@ func RunConformanceCell(version, deviceID string, cell ConformanceCell) ledger.R
 		rec.Note = "ref build: " + err.Error()
 		return rec
 	}
-	rec.WeightSHA256 = refFix.WeightSHA256
 	rec.ParamCount = refFix.ParamCount
 
 	if _, err := PlaceStack(refFix.Stack, "cpu_tiled"); err != nil {
@@ -186,13 +188,12 @@ func RunConformanceCell(version, deviceID string, cell ConformanceCell) ledger.R
 }
 
 func runMeshConformance(rec ledger.Record, cell ConformanceCell) ledger.Record {
-	refG, in, tgt, sha, err := procgen.BuildMeshGrid(8, cell.DType, cell.Format, cell.Seed)
+	refG, in, tgt, _, err := procgen.BuildMeshGrid(8, cell.DType, cell.Format, cell.Seed)
 	if err != nil {
 		rec.Status = ClassifyError(err)
 		rec.Note = "mesh ref build: " + err.Error()
 		return rec
 	}
-	rec.WeightSHA256 = sha
 	rec.ParamCount = 3 * 8 * 8
 
 	if _, err := PlaceGrid(refG, "cpu_tiled"); err != nil {

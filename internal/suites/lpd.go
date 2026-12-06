@@ -94,7 +94,6 @@ func RunLPDCell(version, deviceID string, prof ProfileConfig, cell LPDCell) ledg
 		QuantFormat:   cell.Format.String(),
 		TrainMode:     TrainModeName(cell.TrainMode),
 		Seed:          cell.Seed,
-		Timestamp:     time.Now().UTC().Format(time.RFC3339),
 	}
 
 	model, err := procgen.BuildModel(cell.ModelSize, cell.DType, cell.Format, cell.Seed)
@@ -103,7 +102,6 @@ func RunLPDCell(version, deviceID string, prof ProfileConfig, cell LPDCell) ledg
 		rec.Note = "build: " + err.Error()
 		return rec
 	}
-	rec.WeightSHA256 = model.WeightSHA256
 	rec.ParamCount = model.ParamCount
 	rec.EstRAMKiB = model.EstRAMKiB
 

@@ -391,7 +391,6 @@ export class AtlasDashboard extends React.Component<Record<string, never>, Dashb
                       <th>Fwd s/s</th>
                       <th>Train p50 (ms)</th>
                       <th>RAM (KiB)</th>
-                      <th>Weight SHA</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -406,7 +405,6 @@ export class AtlasDashboard extends React.Component<Record<string, never>, Dashb
                         <td className="num"><strong>{b.fwd_samples_per_sec.toFixed(1)}</strong></td>
                         <td className="num">{b.train_p50_ms.toFixed(3)}</td>
                         <td className="num">{b.est_ram_kib.toFixed(1)}</td>
-                        <td><code>{b.weight_sha256}</code></td>
                       </tr>
                     ))}
                   </tbody>

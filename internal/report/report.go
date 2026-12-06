@@ -1,13 +1,11 @@
 package report
 
 import (
-	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -44,9 +42,6 @@ func Generate(store *ledger.Store, outDir string) error {
 		return err
 	}
 	if err := writeLPDReport(filepath.Join(outDir, "LPD_REPORT.md"), records); err != nil {
-		return err
-	}
-	if err := writePaperCSV(filepath.Join(outDir, "paper_data.csv"), records); err != nil {
 		return err
 	}
 	if err := writeAtlasJSON(filepath.Join(outDir, "atlas.json"), devices, records); err != nil {
@@ -235,19 +230,19 @@ func writeBenchmarkReport(path string, records []ledger.Record) error {
 		return rows[i].FwdSamplesPerSec > rows[j].FwdSamplesPerSec
 	})
 
-	b.WriteString("| Device | Backend | Size | DType | Format | TrainMode | Fwd p50 (ms) | Fwd samples/s | Train p50 (ms) | Train steps/s | Weight RAM (KiB) | Weight SHA |\n")
-	b.WriteString("|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|\n")
+	b.WriteString("| Device | Backend | Size | DType | Format | TrainMode | Fwd p50 (ms) | Fwd samples/s | Train p50 (ms) | Train steps/s | Weight RAM (KiB) |\n")
+	b.WriteString("|---|---|---|---|---|---|---:|---:|---:|---:|---:|\n")
 	limit := len(rows)
 	if limit > 200 {
 		limit = 200
 	}
 	for _, r := range rows[:limit] {
-		b.WriteString(fmt.Sprintf("| `%s` | `%s` | %s | %s | %s | %s | %.3f | %.1f | %.3f | %.1f | %.1f | `%s` |\n",
+		b.WriteString(fmt.Sprintf("| `%s` | `%s` | %s | %s | %s | %s | %.3f | %.1f | %.3f | %.1f | %.1f |\n",
 			r.DeviceID, r.Backend, r.ModelSize, r.DType, r.QuantFormat, r.TrainMode,
-			r.FwdP50Ms, r.FwdSamplesPerSec, r.TrainP50Ms, r.TrainStepsPerSec, r.EstRAMKiB, r.WeightSHA256))
+			r.FwdP50Ms, r.FwdSamplesPerSec, r.TrainP50Ms, r.TrainStepsPerSec, r.EstRAMKiB))
 	}
 	if len(rows) > limit {
-		b.WriteString(fmt.Sprintf("\n_Showing top %d of %d rows; see `paper_data.csv` for the complete dataset._\n", limit, len(rows)))
+		b.WriteString(fmt.Sprintf("\n_Showing top %d of %d rows._\n", limit, len(rows)))
 	}
 	return os.WriteFile(path, []byte(b.String()), 0o644)
 }
@@ -279,49 +274,6 @@ func writeLPDReport(path string, records []ledger.Record) error {
 			row.Acc, row.Thru, row.Avail, row.Score, row.RAMKiB, row.Q, row.Shrink, row.LPD))
 	}
 	return os.WriteFile(path, []byte(b.String()), 0o644)
-}
-
-func writePaperCSV(path string, records []ledger.Record) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	w := csv.NewWriter(f)
-	header := []string{
-		"welvet_version", "device_id", "suite", "backend", "layer", "model_size",
-		"dtype", "quant_format", "train_mode", "seed", "weight_sha256", "param_count",
-		"status", "max_abs_diff", "max_rel_diff", "mse", "cosine_sim",
-		"loss_go", "loss_backend", "loss_diff",
-		"fwd_p50_ms", "fwd_p95_ms", "fwd_mean_ms", "fwd_samples_per_sec",
-		"train_p50_ms", "train_mean_ms", "train_steps_per_sec",
-		"est_ram_kib", "heap_delta_kib",
-		"lucy_score", "lucy_acc", "lucy_soft_acc", "lucy_thru", "lucy_avail",
-		"timestamp",
-	}
-	if err := w.Write(header); err != nil {
-		return err
-	}
-	f64 := func(v float64) string { return strconv.FormatFloat(v, 'g', 6, 64) }
-	for _, r := range records {
-		row := []string{
-			r.WelvetVersion, r.DeviceID, r.Suite, r.Backend, r.Layer, r.ModelSize,
-			r.DType, r.QuantFormat, r.TrainMode, strconv.FormatUint(r.Seed, 10), r.WeightSHA256, strconv.Itoa(r.ParamCount),
-			r.Status, f64(r.MaxAbsDiff), f64(r.MaxRelDiff), f64(r.MSE), f64(r.CosineSim),
-			f64(r.LossGo), f64(r.LossBackend), f64(r.LossDiff),
-			f64(r.FwdP50Ms), f64(r.FwdP95Ms), f64(r.FwdMeanMs), f64(r.FwdSamplesPerSec),
-			f64(r.TrainP50Ms), f64(r.TrainMeanMs), f64(r.TrainStepsPerSec),
-			f64(r.EstRAMKiB), f64(r.HeapDeltaKiB),
-			f64(r.LucyScore), f64(r.LucyAcc), f64(r.LucySoftAcc), f64(r.LucyThru), f64(r.LucyAvail),
-			r.Timestamp,
-		}
-		if err := w.Write(row); err != nil {
-			return err
-		}
-	}
-	w.Flush()
-	return w.Error()
 }
 
 // AtlasSnapshot is the pre-aggregated JSON payload consumed by the Ionic React Atlas web app.
@@ -370,7 +322,6 @@ type BenchmarkRow struct {
 	TrainP50Ms       float64 `json:"train_p50_ms"`
 	TrainStepsPerSec float64 `json:"train_steps_per_sec"`
 	EstRAMKiB        float64 `json:"est_ram_kib"`
-	WeightSHA256     string  `json:"weight_sha256"`
 }
 
 type LPDSummary struct {
@@ -474,7 +425,6 @@ func writeAtlasJSON(path string, devices []device.Profile, records []ledger.Reco
 				TrainP50Ms:       r.TrainP50Ms,
 				TrainStepsPerSec: r.TrainStepsPerSec,
 				EstRAMKiB:        r.EstRAMKiB,
-				WeightSHA256:     r.WeightSHA256,
 			})
 		}
 	}

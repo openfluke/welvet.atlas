@@ -56,7 +56,6 @@ export interface BenchmarkRow {
   train_p50_ms: number;
   train_steps_per_sec: number;
   est_ram_kib: number;
-  weight_sha256: string;
 }
 
 export interface LPDRow {

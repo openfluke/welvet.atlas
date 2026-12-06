@@ -8,8 +8,33 @@ import (
 	"github.com/openfluke/welvet/layers/parallel"
 	"github.com/openfluke/welvet/quant"
 
+	"github.com/openfluke/welvet.atlas/internal/ledger"
 	"github.com/openfluke/welvet.atlas/internal/procgen"
 )
+
+// DefaultSkeleton returns the canonical Atlas permutation axes stored once in results/skeleton.json.
+func DefaultSkeleton() ledger.Skeleton {
+	dtypes := make([]string, len(core.AllDTypes))
+	for i, dt := range core.AllDTypes {
+		dtypes[i] = dt.String()
+	}
+	formats := make([]string, len(quant.AllFormats))
+	for i, f := range quant.AllFormats {
+		formats[i] = f.String()
+	}
+	modes := make([]string, len(All29TrainModes))
+	for i, m := range All29TrainModes {
+		modes[i] = TrainModeName(m)
+	}
+	return ledger.Skeleton{
+		Layers:     procgen.AllLayerNames,
+		DTypes:     dtypes,
+		Formats:    formats,
+		TrainModes: modes,
+		ModelSizes: procgen.PresetOrder,
+		BaseSeed:   DefaultBaseSeed,
+	}
+}
 
 // DefaultBaseSeed is the fixed Atlas seed so every machine generates identical weights.
 const DefaultBaseSeed uint64 = 0x41544C4153313830 // "ATLAS180"

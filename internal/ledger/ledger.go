@@ -7,12 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/openfluke/welvet.atlas/internal/device"
 )
 
-// Status values for an Atlas cell execution.
+// Status values (stored on disk as 1-char codes: P, F, U, E).
 const (
 	StatusPass        = "pass"
 	StatusFail        = "fail"
@@ -20,57 +21,64 @@ const (
 	StatusError       = "error"
 )
 
-// Record is one completed Atlas evaluation cell (conformance, bench, or lpd).
+// Skeleton defines the canonical permutation axes once in results/skeleton.json.
+// Compact TSV rows reference these axes by integer index so 20K+ rows stay tiny.
+type Skeleton struct {
+	Layers     []string `json:"layers"`
+	DTypes     []string `json:"dtypes"`
+	Formats    []string `json:"formats"`
+	TrainModes []string `json:"train_modes"`
+	ModelSizes []string `json:"model_sizes"`
+	BaseSeed   uint64   `json:"base_seed"`
+}
+
+// Record is the in-memory representation of one Atlas cell.
+// On disk, only the compact status + performance numbers are stored (no repeated
+// device_id, welvet_version, weight_sha256, or timestamps per row).
 type Record struct {
-	CellKey       string `json:"cell_key"`
-	WelvetVersion string `json:"welvet_version"`
-	DeviceID      string `json:"device_id"`
-	Suite         string `json:"suite"`
-	Backend       string `json:"backend"`
-	Layer         string `json:"layer,omitempty"`
-	ModelSize     string `json:"model_size,omitempty"`
-	DType         string `json:"dtype"`
-	QuantFormat   string `json:"quant_format"`
-	TrainMode     string `json:"train_mode,omitempty"`
-	Seed          uint64 `json:"seed"`
-	WeightSHA256  string `json:"weight_sha256,omitempty"`
-	ParamCount    int    `json:"param_count,omitempty"`
+	CellKey       string
+	WelvetVersion string
+	DeviceID      string
+	Suite         string
+	Backend       string
+	Layer         string
+	ModelSize     string
+	DType         string
+	QuantFormat   string
+	TrainMode     string
+	Seed          uint64
+	ParamCount    int
 
-	Status string `json:"status"`
-	Note   string `json:"note,omitempty"`
+	Status string
+	Note   string
 
-	// Conformance / parity metrics vs Go cpu_tiled reference
-	MaxAbsDiff  float64 `json:"max_abs_diff,omitempty"`
-	MaxRelDiff  float64 `json:"max_rel_diff,omitempty"`
-	MSE         float64 `json:"mse,omitempty"`
-	CosineSim   float64 `json:"cosine_sim,omitempty"`
-	LossGo      float64 `json:"loss_go,omitempty"`
-	LossBackend float64 `json:"loss_backend,omitempty"`
-	LossDiff    float64 `json:"loss_diff,omitempty"`
+	// Conformance metrics vs Go reference
+	MaxAbsDiff  float64
+	MaxRelDiff  float64
+	MSE         float64
+	CosineSim   float64
+	LossGo      float64
+	LossBackend float64
+	LossDiff    float64
+	DurationMs  float64
 
 	// Benchmark metrics
-	FwdP50Ms         float64 `json:"fwd_p50_ms,omitempty"`
-	FwdP95Ms         float64 `json:"fwd_p95_ms,omitempty"`
-	FwdMeanMs        float64 `json:"fwd_mean_ms,omitempty"`
-	FwdSamplesPerSec float64 `json:"fwd_samples_per_sec,omitempty"`
-	TrainP50Ms       float64 `json:"train_p50_ms,omitempty"`
-	TrainMeanMs      float64 `json:"train_mean_ms,omitempty"`
-	TrainStepsPerSec float64 `json:"train_steps_per_sec,omitempty"`
-	EstRAMKiB        float64 `json:"est_ram_kib,omitempty"`
-	HeapDeltaKiB     float64 `json:"heap_delta_kib,omitempty"`
+	FwdP50Ms         float64
+	FwdP95Ms         float64
+	FwdMeanMs        float64
+	FwdSamplesPerSec float64
+	TrainP50Ms       float64
+	TrainMeanMs      float64
+	TrainStepsPerSec float64
+	EstRAMKiB        float64
+	HeapDeltaKiB     float64
 
 	// Lucy / LPD metrics
-	LucyScore   float64 `json:"lucy_score,omitempty"`
-	LucyAcc     float64 `json:"lucy_acc,omitempty"`
-	LucySoftAcc float64 `json:"lucy_soft_acc,omitempty"`
-	LucyThru    float64 `json:"lucy_thru,omitempty"`
-	LucyAvail   float64 `json:"lucy_avail,omitempty"`
-	LucyQ       float64 `json:"lucy_q,omitempty"`
-	LucyLPD     float64 `json:"lucy_lpd,omitempty"`
-	LucyGold    bool    `json:"lucy_gold,omitempty"`
-	LucyTrap    bool    `json:"lucy_trap,omitempty"`
-
-	Timestamp string `json:"timestamp"`
+	LucyScore   float64
+	LucyAcc     float64
+	LucySoftAcc float64
+	LucyThru    float64
+	LucyAvail   float64
 }
 
 // MakeCellKey builds the canonical deterministic key for deduplication and resume.
@@ -79,14 +87,57 @@ func MakeCellKey(suite, backend, layer, modelSize, dtype, format, trainMode stri
 		suite, backend, layer, modelSize, dtype, format, trainMode, seed)
 }
 
-// Store manages the results/ directory tree.
+// Store manages the compact results/ directory tree.
 type Store struct {
-	Root string
+	Root     string
+	Skeleton Skeleton
+
+	layerIdx  map[string]int
+	dtypeIdx  map[string]int
+	formatIdx map[string]int
+	modeIdx   map[string]int
+	sizeIdx   map[string]int
 }
 
-// Open returns a Store rooted at resultsDir (usually "results").
-func Open(resultsDir string) *Store {
-	return &Store{Root: resultsDir}
+// Open returns a Store rooted at resultsDir using the given Skeleton.
+func Open(resultsDir string, skel Skeleton) *Store {
+	s := &Store{
+		Root:      resultsDir,
+		Skeleton:  skel,
+		layerIdx:  indexOf(skel.Layers),
+		dtypeIdx:  indexOf(skel.DTypes),
+		formatIdx: indexOf(skel.Formats),
+		modeIdx:   indexOf(skel.TrainModes),
+		sizeIdx:   indexOf(skel.ModelSizes),
+	}
+	return s
+}
+
+func indexOf(items []string) map[string]int {
+	m := make(map[string]int, len(items))
+	for i, v := range items {
+		m[v] = i
+	}
+	return m
+}
+
+func nameAt(items []string, idx int) string {
+	if idx >= 0 && idx < len(items) {
+		return items[idx]
+	}
+	return fmt.Sprintf("idx_%d", idx)
+}
+
+// SaveSkeleton writes results/skeleton.json once.
+func (s *Store) SaveSkeleton() error {
+	if err := os.MkdirAll(s.Root, 0o755); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(s.Skeleton, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(s.Root, "skeleton.json"), append(b, '\n'), 0o644)
 }
 
 // SaveDeviceProfile writes results/devices/<device-id>.json.
@@ -130,12 +181,12 @@ func (s *Store) LoadDeviceProfiles() ([]device.Profile, error) {
 	return out, nil
 }
 
-// SuitePath returns results/<version>/<device-id>/<backend>/<suite>.jsonl.
+// SuitePath returns results/<version>/<device-id>/<backend>/<suite>.tsv.
 func (s *Store) SuitePath(version, deviceID, backend, suite string) string {
-	return filepath.Join(s.Root, version, deviceID, backend, suite+".jsonl")
+	return filepath.Join(s.Root, version, deviceID, backend, suite+".tsv")
 }
 
-// Append writes one Record immediately to its JSONL file (crash/Ctrl+C safe).
+// Append writes one ultra-compact TSV line immediately (crash/Ctrl+C safe).
 func (s *Store) Append(rec Record) error {
 	path := s.SuitePath(rec.WelvetVersion, rec.DeviceID, rec.Backend, rec.Suite)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -146,15 +197,156 @@ func (s *Store) Append(rec Record) error {
 		return err
 	}
 	defer f.Close()
-	b, err := json.Marshal(rec)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(append(b, '\n'))
+
+	line := s.encodeRow(rec)
+	_, err = f.WriteString(line + "\n")
 	return err
 }
 
-// LoadCompletedKeys reads all existing CellKeys for a given version + deviceID + backend + suite.
+func statusCode(st string) string {
+	switch st {
+	case StatusPass:
+		return "P"
+	case StatusFail:
+		return "F"
+	case StatusUnsupported:
+		return "U"
+	default:
+		return "E"
+	}
+}
+
+func parseStatusCode(c string) string {
+	switch c {
+	case "P":
+		return StatusPass
+	case "F":
+		return StatusFail
+	case "U":
+		return StatusUnsupported
+	default:
+		return StatusError
+	}
+}
+
+func fmtCompact(v float64) string {
+	if v == 0 {
+		return "0"
+	}
+	return strconv.FormatFloat(v, 'g', 4, 64)
+}
+
+func (s *Store) encodeRow(r Record) string {
+	st := statusCode(r.Status)
+	dtID := s.dtypeIdx[r.DType]
+	fmtID := s.formatIdx[r.QuantFormat]
+	modeID := s.modeIdx[r.TrainMode]
+
+	switch r.Suite {
+	case "conformance":
+		lID := s.layerIdx[r.Layer]
+		if r.Status != StatusPass {
+			return fmt.Sprintf("%d\t%d\t%d\t%d\t%s", lID, dtID, fmtID, modeID, st)
+		}
+		return fmt.Sprintf("%d\t%d\t%d\t%d\t%s\t%s\t%s\t%s",
+			lID, dtID, fmtID, modeID, st,
+			fmtCompact(r.MaxAbsDiff), fmtCompact(r.LossDiff), fmtCompact(r.DurationMs))
+
+	case "bench":
+		szID := s.sizeIdx[r.ModelSize]
+		if r.Status != StatusPass {
+			return fmt.Sprintf("%d\t%d\t%d\t%d\t%s", szID, dtID, fmtID, modeID, st)
+		}
+		return fmt.Sprintf("%d\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s",
+			szID, dtID, fmtID, modeID, st,
+			fmtCompact(r.FwdP50Ms), fmtCompact(r.FwdSamplesPerSec),
+			fmtCompact(r.TrainP50Ms), fmtCompact(r.TrainStepsPerSec), fmtCompact(r.EstRAMKiB))
+
+	case "lpd":
+		szID := s.sizeIdx[r.ModelSize]
+		if r.Status != StatusPass {
+			return fmt.Sprintf("%d\t%d\t%d\t%d\t%s", szID, dtID, fmtID, modeID, st)
+		}
+		return fmt.Sprintf("%d\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s",
+			szID, dtID, fmtID, modeID, st,
+			fmtCompact(r.LucyAcc), fmtCompact(r.LucyThru),
+			fmtCompact(r.LucyAvail), fmtCompact(r.LucyScore), fmtCompact(r.EstRAMKiB))
+
+	default:
+		return fmt.Sprintf("0\t%d\t%d\t%d\t%s", dtID, fmtID, modeID, st)
+	}
+}
+
+func (s *Store) decodeRow(version, deviceID, backend, suite, line string) (Record, bool) {
+	parts := strings.Split(line, "\t")
+	if len(parts) < 5 {
+		return Record{}, false
+	}
+	id0, err0 := strconv.Atoi(parts[0])
+	dtID, err1 := strconv.Atoi(parts[1])
+	fmtID, err2 := strconv.Atoi(parts[2])
+	modeID, err3 := strconv.Atoi(parts[3])
+	if err0 != nil || err1 != nil || err2 != nil || err3 != nil {
+		return Record{}, false
+	}
+
+	rec := Record{
+		WelvetVersion: version,
+		DeviceID:      deviceID,
+		Backend:       backend,
+		Suite:         suite,
+		DType:         nameAt(s.Skeleton.DTypes, dtID),
+		QuantFormat:   nameAt(s.Skeleton.Formats, fmtID),
+		TrainMode:     nameAt(s.Skeleton.TrainModes, modeID),
+		Seed:          s.Skeleton.BaseSeed,
+		Status:        parseStatusCode(parts[4]),
+	}
+
+	pf := func(idx int) float64 {
+		if idx >= len(parts) {
+			return 0
+		}
+		v, _ := strconv.ParseFloat(parts[idx], 64)
+		return v
+	}
+
+	switch suite {
+	case "conformance":
+		rec.Layer = nameAt(s.Skeleton.Layers, id0)
+		rec.CellKey = MakeCellKey(suite, backend, rec.Layer, "", rec.DType, rec.QuantFormat, rec.TrainMode, rec.Seed)
+		if rec.Status == StatusPass {
+			rec.MaxAbsDiff = pf(5)
+			rec.LossDiff = pf(6)
+			rec.DurationMs = pf(7)
+			rec.CosineSim = 1.0
+		}
+	case "bench":
+		rec.Layer = "mlp"
+		rec.ModelSize = nameAt(s.Skeleton.ModelSizes, id0)
+		rec.CellKey = MakeCellKey(suite, backend, "mlp", rec.ModelSize, rec.DType, rec.QuantFormat, rec.TrainMode, rec.Seed)
+		if rec.Status == StatusPass {
+			rec.FwdP50Ms = pf(5)
+			rec.FwdSamplesPerSec = pf(6)
+			rec.TrainP50Ms = pf(7)
+			rec.TrainStepsPerSec = pf(8)
+			rec.EstRAMKiB = pf(9)
+		}
+	case "lpd":
+		rec.Layer = "mlp"
+		rec.ModelSize = nameAt(s.Skeleton.ModelSizes, id0)
+		rec.CellKey = MakeCellKey(suite, backend, "mlp", rec.ModelSize, rec.DType, rec.QuantFormat, rec.TrainMode, rec.Seed)
+		if rec.Status == StatusPass {
+			rec.LucyAcc = pf(5)
+			rec.LucyThru = pf(6)
+			rec.LucyAvail = pf(7)
+			rec.LucyScore = pf(8)
+			rec.EstRAMKiB = pf(9)
+		}
+	}
+	return rec, true
+}
+
+// LoadCompletedKeys reads all existing CellKeys for version + deviceID + backend + suite.
 func (s *Store) LoadCompletedKeys(version, deviceID, backend, suite string) (map[string]Record, error) {
 	path := s.SuitePath(version, deviceID, backend, suite)
 	out := make(map[string]Record)
@@ -167,21 +359,19 @@ func (s *Store) LoadCompletedKeys(version, deviceID, backend, suite string) (map
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
-		if line == "" {
+		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		var rec Record
-		if err := json.Unmarshal([]byte(line), &rec); err == nil && rec.CellKey != "" {
+		if rec, ok := s.decodeRow(version, deviceID, backend, suite, line); ok {
 			out[rec.CellKey] = rec
 		}
 	}
 	return out, sc.Err()
 }
 
-// LoadAllRecords walks results/ and returns the latest Record per (version, device, cell_key).
+// LoadAllRecords walks results/<version>/<device>/<backend>/<suite>.tsv and returns all latest records.
 func (s *Store) LoadAllRecords() ([]Record, error) {
 	latest := make(map[string]Record)
 	err := filepath.Walk(s.Root, func(path string, info os.FileInfo, walkErr error) error {
@@ -191,24 +381,34 @@ func (s *Store) LoadAllRecords() ([]Record, error) {
 			}
 			return walkErr
 		}
-		if info.IsDir() || !strings.HasSuffix(info.Name(), ".jsonl") {
+		if info.IsDir() || !strings.HasSuffix(info.Name(), ".tsv") {
 			return nil
 		}
+		rel, err := filepath.Rel(s.Root, path)
+		if err != nil {
+			return nil
+		}
+		// Expect: <version>/<device>/<backend>/<suite>.tsv
+		segs := strings.Split(filepath.ToSlash(rel), "/")
+		if len(segs) != 4 {
+			return nil
+		}
+		version, deviceID, backend := segs[0], segs[1], segs[2]
+		suite := strings.TrimSuffix(segs[3], ".tsv")
+
 		f, err := os.Open(path)
 		if err != nil {
 			return err
 		}
 		defer f.Close()
 		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 		for sc.Scan() {
 			line := strings.TrimSpace(sc.Text())
-			if line == "" {
+			if line == "" || strings.HasPrefix(line, "#") {
 				continue
 			}
-			var rec Record
-			if err := json.Unmarshal([]byte(line), &rec); err == nil && rec.CellKey != "" {
-				k := rec.WelvetVersion + "|" + rec.DeviceID + "|" + rec.CellKey
+			if rec, ok := s.decodeRow(version, deviceID, backend, suite, line); ok {
+				k := version + "|" + deviceID + "|" + rec.CellKey
 				latest[k] = rec
 			}
 		}
